@@ -1,0 +1,12 @@
+{
+  "label": "lease-05",
+  "port": 8605,
+  "login_url": "http://127.0.0.1:8605/login",
+  "http_status": 200,
+  "checks": [
+    "含登录相关文案",
+    "含密码表单线索"
+  ],
+  "passed": true,
+  "checked_at": "2026-11-27T06:33:45+08:00"
+}
