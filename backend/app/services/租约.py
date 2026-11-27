@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from app.db import 连接
+from app.db import 可提交失败, 写事务, 连接
 from app.services import 资源, 校验, 说明
 
 
@@ -30,17 +30,19 @@ def 申领(body: dict) -> dict:
     分钟 = int(body.get("租期分钟") or _默认租期分钟())
     分钟 = 校验.正整数("租期分钟", 分钟, 下限=5, 上限=60 * 24 * 30)
 
-    conn = 连接()
-    try:
-        if conn.execute("SELECT 1 FROM 租约 WHERE 租约号=?", (租约号,)).fetchone():
+    with 写事务() as c:
+        if c.execute("SELECT 1 FROM 租约 WHERE 租约号=?", (租约号,)).fetchone():
             raise ValueError("租约号已存在")
-        资源.预占一格(池键)
         现在 = datetime.now(timezone.utc)
         到期 = 现在 + timedelta(minutes=分钟)
         iso = lambda dt: dt.strftime("%Y-%m-%dT%H:%M:%SZ")
         生效 = bool(body.get("立即生效", True))
         状态 = "生效中" if 生效 else "待生效"
-        conn.execute(
+        # 启用联查与申领写入同事务（写锁内）：停用时拒申两轨先落库，提交后抛错
+        拒因 = 资源.事务内预占(c, 池键, 租约号=租约号, 租户=租户, 拟落状态=状态)
+        if 拒因:
+            raise 可提交失败(拒因)
+        c.execute(
             """INSERT INTO 租约(租约号,池键,租户,状态,申领时,生效时,到期时刻,续约次数,更新时)
                VALUES (?,?,?,?,?,?,?,?,?)""",
             (
@@ -55,14 +57,8 @@ def 申领(body: dict) -> dict:
                 iso(现在),
             ),
         )
-        _留痕(conn, "申领租约", 租约号, 池键, 租户)
-        conn.commit()
-        return 说明.租约一条(租约号)
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+        _留痕(c, "申领租约", 租约号, 池键, 租户)
+    return 说明.租约一条(租约号)
 
 
 def 激活(租约号: str) -> dict:
@@ -88,8 +84,7 @@ def 激活(租约号: str) -> dict:
 
 def 标记回收(租约号: str) -> dict:
     租约号 = 校验.租约号(租约号)
-    conn = 连接()
-    try:
+    with 写事务() as conn:
         row = conn.execute("SELECT * FROM 租约 WHERE 租约号=?", (租约号,)).fetchone()
         if not row:
             raise ValueError("无此租约")
@@ -100,12 +95,9 @@ def 标记回收(租约号: str) -> dict:
             "UPDATE 租约 SET 状态='已回收', 更新时=? WHERE 租约号=?",
             (校验.此刻(), 租约号),
         )
-        资源.释放一格(池键)
+        资源.事务内释放(conn, 池键)
         _留痕(conn, "租约已回收", 租约号, 池键)
-        conn.commit()
-        return 说明.租约一条(租约号)
-    finally:
-        conn.close()
+    return 说明.租约一条(租约号)
 
 
 def 扫描逾期() -> list:
@@ -115,25 +107,22 @@ def 扫描逾期() -> list:
         宽限 = int(规.get("心跳宽限分钟", "15"))
     except ValueError:
         宽限 = 15
+    # 先读完即关连接，避免读事务与随后的写事务在同一连接上自锁
+    快照 = []
     conn = 连接()
-    out = []
     try:
-        rows = conn.execute(
+        快照 = [dict(r) for r in conn.execute(
             "SELECT * FROM 租约 WHERE 状态 IN ('生效中','已续约')"
-        ).fetchall()
-        for row in rows:
-            if not 校验.是否到期(row["到期时刻"], 宽限):
-                continue
-            from app.services import 回收
-
-            item = 回收.入匣(
-                {
-                    "租约号": row["租约号"],
-                    "原因": "到期未续",
-                }
-            )
-            标记回收(row["租约号"])
-            out.append(item)
-        return out
+        ).fetchall()]
     finally:
         conn.close()
+    out = []
+    for row in 快照:
+        if not 校验.是否到期(row["到期时刻"], 宽限):
+            continue
+        from app.services import 回收
+
+        item = 回收.入匣({"租约号": row["租约号"], "原因": "到期未续"})
+        标记回收(row["租约号"])
+        out.append(item)
+    return out

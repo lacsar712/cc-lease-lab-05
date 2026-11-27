@@ -129,3 +129,45 @@ def 留痕列表() -> list:
         ]
     finally:
         conn.close()
+
+def 吐两轨(池键: str | None = None, 限: int = 20) -> dict:
+    """停用拒申两轨：主写轨读切流册，旁证轨读只读归档，读引用分列。"""
+    conn = 连接()
+    try:
+        if 池键:
+            切流 = conn.execute(
+                "SELECT * FROM 停用切流册 WHERE 池键=? ORDER BY 流水号 DESC LIMIT ?",
+                (池键, 限),
+            ).fetchall()
+            影 = conn.execute(
+                "SELECT * FROM 停用影子归档 WHERE 池键=? ORDER BY 影子号 DESC LIMIT ?",
+                (池键, 限),
+            ).fetchall()
+        else:
+            切流 = conn.execute(
+                "SELECT * FROM 停用切流册 ORDER BY 流水号 DESC LIMIT ?", (限,)
+            ).fetchall()
+            影 = conn.execute(
+                "SELECT * FROM 停用影子归档 ORDER BY 影子号 DESC LIMIT ?", (限,)
+            ).fetchall()
+        return {
+            "切流轨": [dict(r) for r in 切流],
+            "影子轨": [dict(r) for r in 影],
+            "影子轨只读": True,
+        }
+    finally:
+        conn.close()
+
+
+def 旁证列表(报告号: int | None = None) -> list:
+    conn = 连接()
+    try:
+        if 报告号 is None:
+            rows = conn.execute("SELECT * FROM 互证旁证轨 ORDER BY 旁证号 DESC").fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM 互证旁证轨 WHERE 报告号=? ORDER BY 旁证号", (报告号,)
+            ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()

@@ -18,6 +18,21 @@ def _未登录():
     return JSONResponse({"错误": "未登录"}, status_code=401)
 
 
+def 拒因查询(body: dict) -> dict:
+    """失败申领回读两轨：切流轨（主写）与影子轨（只读旁证）读引用分列。"""
+    池键 = str(body.get("池键") or "")
+    轨 = 说明.吐两轨(池键 or None, 限=5)
+    拒 = [r for r in 轨["切流轨"] if r["动作"] == "拒申"]
+    影 = [r for r in 轨["影子轨"] if r["租约号"] == str(body.get("租约号") or "")]
+    return {
+        "停用": bool(拒),
+        "拒因": 拒[0]["拒因"] if 拒 else "",
+        "切流流水": 拒[0]["流水号"] if 拒 else 0,
+        "影子": 影[0] if 影 else None,
+        "影子轨只读": 轨["影子轨只读"],
+    }
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="资源租约台", docs_url=None, redoc_url=None)
     app.mount("/assets", StaticFiles(directory=str(_STATIC)), name="assets")
@@ -145,7 +160,7 @@ def create_app() -> FastAPI:
         try:
             return 租约.申领(body)
         except ValueError as e:
-            return JSONResponse({"错误": str(e)}, status_code=400)
+            return JSONResponse({"错误": str(e), "拒申": 拒因查询(body)}, status_code=400)
 
     @app.post("/api/租约/激活")
     async def api_租约激活(request: Request):
@@ -208,6 +223,14 @@ def create_app() -> FastAPI:
     @app.get("/api/互证")
     def api_互证列表():
         return 说明.互证列表()
+
+    @app.get("/api/互证/旁证")
+    def api_互证旁证(报告号: int | None = None):
+        return 说明.旁证列表(报告号)
+
+    @app.get("/api/停用两轨")
+    def api_停用两轨(池键: str | None = None):
+        return 说明.吐两轨(池键)
 
     @app.post("/api/互证/跑")
     def api_互证跑():

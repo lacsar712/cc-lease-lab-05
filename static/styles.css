@@ -104,6 +104,9 @@ th { color: var(--石板浅); font-weight: 600; }
 .徽章.已回收 { background: #fee2e2; color: #b91c1c; }
 .徽章.待回收 { background: #ffedd5; color: #c2410c; }
 .徽章.已作废 { background: #f1f5f9; color: #64748b; }
+.徽章.已停用 { background: #fee2e2; color: #991b1b; }
+.拒申说明 { color: #b91c1c; margin: 4px 0 0; font-size: 12px; }
+.拒申消息 { color: #b91c1c; }
 .按钮 {
   background: var(--石板);
   color: #fff;

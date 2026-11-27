@@ -1,0 +1,19 @@
+{
+  "说明": "夹具：停用池申领必须整单拒入，不得落出待生效影子",
+  "租约": [
+    {
+      "池键": "pool-msg",
+      "租户": "fixture-disabled",
+      "租期分钟": 30,
+      "立即生效": false,
+      "租约号": "ls-fixture-disabled-a"
+    },
+    {
+      "池键": "pool-msg",
+      "租户": "fixture-disabled",
+      "租期分钟": 30,
+      "立即生效": true,
+      "租约号": "ls-fixture-disabled-b"
+    }
+  ]
+}

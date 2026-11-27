@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS 资源池 (
   已占 INTEGER NOT NULL DEFAULT 0,
   启用 INTEGER NOT NULL DEFAULT 1,
   说明 TEXT NOT NULL DEFAULT '',
+  拒申原因 TEXT NOT NULL DEFAULT '',
+  拒申次数 INTEGER NOT NULL DEFAULT 0,
   更新时 TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS 租约 (
@@ -65,7 +67,42 @@ CREATE TABLE IF NOT EXISTS 互证报告 (
   生效中数 INTEGER NOT NULL,
   待回收数 INTEGER NOT NULL,
   池已占合计 INTEGER NOT NULL,
-  是否对齐 INTEGER NOT NULL
+  是否对齐 INTEGER NOT NULL,
+  停用拒申影子数 INTEGER NOT NULL DEFAULT 0,
+  切流轨摘要 TEXT NOT NULL DEFAULT '',
+  影子轨摘要 TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS 停用切流册 (
+  流水号 INTEGER PRIMARY KEY AUTOINCREMENT,
+  时刻 TEXT NOT NULL,
+  动作 TEXT NOT NULL,
+  池键 TEXT NOT NULL,
+  池启用 INTEGER NOT NULL,
+  租约号 TEXT NOT NULL DEFAULT '',
+  租户 TEXT NOT NULL DEFAULT '',
+  拒因 TEXT NOT NULL DEFAULT '',
+  详情 TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS 停用影子归档 (
+  影子号 INTEGER PRIMARY KEY AUTOINCREMENT,
+  时刻 TEXT NOT NULL,
+  租约号 TEXT NOT NULL,
+  池键 TEXT NOT NULL,
+  租户 TEXT NOT NULL,
+  拟落状态 TEXT NOT NULL,
+  影子状态 TEXT NOT NULL DEFAULT '拒申影子',
+  拒因 TEXT NOT NULL,
+  来源 INTEGER NOT NULL,
+  只读 INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS 互证旁证轨 (
+  旁证号 INTEGER PRIMARY KEY AUTOINCREMENT,
+  报告号 INTEGER NOT NULL,
+  轨 TEXT NOT NULL,
+  条数 INTEGER NOT NULL DEFAULT 0,
+  摘要 TEXT NOT NULL DEFAULT '',
+  只读 INTEGER NOT NULL DEFAULT 0,
+   FOREIGN KEY (报告号) REFERENCES 互证报告(报告号)
 );
 CREATE TABLE IF NOT EXISTS 操作留痕 (
   编号 INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,6 +113,21 @@ CREATE TABLE IF NOT EXISTS 操作留痕 (
   详情 TEXT NOT NULL DEFAULT ''
 );
 """
+
+
+def _补列(conn) -> None:
+    """旧库补列：CREATE TABLE IF NOT EXISTS 不会给既有表加列。"""
+    需 = [
+        ("资源池", "拒申原因", "TEXT NOT NULL DEFAULT ''"),
+        ("资源池", "拒申次数", "INTEGER NOT NULL DEFAULT 0"),
+        ("互证报告", "停用拒申影子数", "INTEGER NOT NULL DEFAULT 0"),
+        ("互证报告", "切流轨摘要", "TEXT NOT NULL DEFAULT ''"),
+        ("互证报告", "影子轨摘要", "TEXT NOT NULL DEFAULT ''"),
+    ]
+    for 表, 列, 定义 in 需:
+        已有 = {r["name"] for r in conn.execute(f"PRAGMA table_info({表})").fetchall()}
+        if 列 not in 已有:
+            conn.execute(f"ALTER TABLE {表} ADD COLUMN {列} {定义}")
 
 
 def 此刻() -> str:
@@ -93,6 +145,7 @@ def 初始化库() -> None:
     conn = 连接()
     try:
         conn.executescript(建表)
+        _补列(conn)
         n = conn.execute("SELECT COUNT(*) FROM 用户").fetchone()[0]
         if n == 0:
             conn.execute(
@@ -238,6 +291,14 @@ def 初始化库() -> None:
                 ),
             )
             _留痕(conn, "系统播种", 详情="初始资源池与样例租约")
+            # 初始即停用的池：补一条基线指纹进切流册，令停用设置与互证有据可查
+            for 池键, _名称, _容量, _已占, 启用, _说明 in 池们:
+                if 启用 == 0:
+                    conn.execute(
+                        """INSERT INTO 停用切流册(时刻,动作,池键,池启用,拒因,详情)
+                           VALUES (?,?,?,?,?,?)""",
+                        (iso(t0), "停用指纹", 池键, 0, "", "系统播种即停用"),
+                    )
         conn.commit()
     finally:
         conn.close()

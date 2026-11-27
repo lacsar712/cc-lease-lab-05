@@ -27,8 +27,24 @@
     </section>
     <section class="卷">
       <table>
-        <thead><tr><th>池键</th><th>名称</th><th>占用</th><th>启用</th><th>操作</th></tr></thead>
+        <thead><tr><th>池键</th><th>名称</th><th>占用</th><th>启停灯</th><th>操作</th></tr></thead>
         <tbody id="池表"></tbody>
+      </table>
+    </section>
+    <section class="卷">
+      <h2>停用拒申 · 切流轨（主写）</h2>
+      <p class="说明">停用瞬间写启用/停用指纹；停用后的新申领拒回刷在切流册。</p>
+      <table>
+        <thead><tr><th>流水号</th><th>动作</th><th>池键</th><th>租约号</th><th>拒因</th></tr></thead>
+        <tbody id="切流轨表"></tbody>
+      </table>
+    </section>
+    <section class="卷">
+      <h2>停用拒申 · 影子轨（只读归档）</h2>
+      <p class="说明">被拒申领本该落下的影子租约归入只读归档，来源指回切流册流水。</p>
+      <table>
+        <thead><tr><th>租约号</th><th>池键</th><th>影子状态</th><th>来源流水</th><th>可写性</th></tr></thead>
+        <tbody id="影子轨表"></tbody>
       </table>
     </section>
   </main>

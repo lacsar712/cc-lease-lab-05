@@ -29,12 +29,31 @@ async function 刷新留痕() {
   }
 }
 
+async function 刷新旁证() {
+  const rows = await 租约台.getJSON('/api/互证/旁证');
+  const tb = document.getElementById('旁证表');
+  if (!tb) return;
+  tb.innerHTML = '';
+  for (const r of rows.slice(0, 20)) {
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td>' + 租约台.安全文本(r.报告号) + '</td>' +
+      '<td>' + 租约台.安全文本(r.轨) + '</td>' +
+      '<td>' + 租约台.安全文本(r.条数) + '</td>' +
+      '<td>' + (r.只读 ? '只读' : '主写') + '</td>' +
+      '<td>' + 租约台.安全文本(r.摘要) + '</td>';
+    tb.appendChild(tr);
+  }
+}
+
 document.getElementById('跑互证').onclick = async () => {
   const rep = await 租约台.postJSON('/api/互证/跑', {});
   document.getElementById('互证详情').textContent = JSON.stringify(rep, null, 2);
   await 刷新报告();
+  await 刷新旁证();
   await 刷新留痕();
 };
 
 刷新报告();
+刷新旁证();
 刷新留痕();
